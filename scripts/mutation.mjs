@@ -87,9 +87,8 @@ const CASES = [
   { id: 'E21', file: API, desc: 'path variables substituted raw again',
     find: '            const value = encodeURIComponent(String(data[n]));', replace: '            const value = String(data[n]);',
     tests: [T.hc] },
-  { id: 'E22', file: API, desc: 'String.replace pattern expansion ($&) back',
-    find: '            path = path.replace(token, () => value);', replace: '            path = path.replace(token, value);',
-    tests: [T.hc] },
+  // (No mutant for the function replacer: once encoded, a value holds no '$',
+  // so a string replacer is behaviourally equivalent. It stays as defence in depth.)
   { id: 'E23', file: API, desc: 'dot-segment path variables accepted',
     find: '            if (value === "." || value === "..") {', replace: '            if (false) {',
     tests: [T.hc] },

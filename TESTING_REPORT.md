@@ -93,3 +93,33 @@ Checked at 500 iterations on seeds 20261230 and 1 to 3.
 
 - The fe-* custom-element tests run against a hand-rolled FakeElement and globals, not a real DOM or browser, so rendering and real event dispatch are untested.
 - The host harness exchange against a live bridge was not exercised. It has no live suite.
+
+## Resolved (fix/hardening-findings, 2026-12-30, branched from main)
+
+| bug | fix |
+|---|---|
+| API_REST path variables substituted raw (P0) | `packages/core/src/api.js` `#apply_path_values`: each value is `encodeURIComponent`'d and inserted with a function replacer, so `../`, `?`, `#`, `/` and `$&` are inert. A value that is exactly `.` or `..` survives encoding and would still be resolved as a dot segment by the URL parser, so `call()` now throws `Error("path variable <n> may not be a dot segment")` and sends nothing |
+| UploaderModel PUTs to /v1/files/undefined/content | `packages/components/src/uploader-model.js` `upload`: a create reply without a non-empty string `uid` emits `{phase:"error", step:"create"}` and throws; no PUT is sent |
+
+Both expected-failure pins are now normal tests (extended with `/`, `#`,
+`{id}`, `%2e%2e` and the dot-segment refusal). New fuzz target
+"a path variable never changes the path, query or fragment" (found the
+`..` dot-segment hole that encoding alone leaves open). New mutants E21, E23,
+E24: **23 killed, 0 survived**. A mutant reverting the function replacer was
+tried and is equivalent (an encoded value never contains `$`), so it is not kept.
+
+Counts after: packages/core 39 pass, packages/components 97 pass,
+examples/host-harness 4 pass, 0 fail, 0 expected failures. Fuzz at
+FUZZ_ITERATIONS=1000, seeds 1 and 99: 16 pass.
+
+Behaviour change for embedders: path variables are now percent-encoded (the
+bundled models already passed raw uids/keys, so nothing double-encodes), and a
+`.`/`..` path variable throws synchronously from `API_REST.call`. A metadata
+key containing `/` now reaches the bridge as `%2F` rather than splitting the
+path. No deploy-config impact.
+
+### Integration run (dev infra up, 2026-12-30)
+
+This repo has no DB/Redis/LDAP/S3-backed suites; nothing further to run. The
+host-harness exchange against a live bridge remains unexercised (the bridges
+are deliberately stopped).
