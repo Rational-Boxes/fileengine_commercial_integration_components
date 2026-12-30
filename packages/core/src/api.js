@@ -223,7 +223,17 @@ class API_REST {
     #apply_path_values(path, data) {
         for (const n in data) {
             const token = "{" + n + "}";
-            path = path.replace(token, data[n]);
+            // Encoded, and via a function so String.replace cannot expand
+            // `$&`-style patterns: a value can never change the path's shape
+            // ("../", "?", "#", "/").
+            const value = encodeURIComponent(String(data[n]));
+            // "." and ".." survive encoding, and the URL parser would still
+            // resolve them as dot segments, so refuse them. (A literal "%2e"
+            // is encoded to "%252e" and is inert.)
+            if (value === "." || value === "..") {
+                throw new Error(`path variable ${n} may not be a dot segment`);
+            }
+            path = path.replace(token, () => value);
         }
         return path;
     }

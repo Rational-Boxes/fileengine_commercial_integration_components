@@ -83,7 +83,18 @@ const CASES = [
     find: '                        if (!response.ok) {', replace: '                        if (!response.ok && response.status !== 401) {',
     tests: [T.api, T.hc] },
   { id: 'E20', file: API, desc: 'bearer not attached when reauth is active',
-    find: "            headers['Authorization'] = \"Bearer \" + this.#bearer_token;", replace: '', tests: [T.cn] },
+    find: "            headers['Authorization'] = \"Bearer \" + this.#bearer_token;", replace: '', tests: [T.cn] },  // fix/hardening-findings regressions
+  { id: 'E21', file: API, desc: 'path variables substituted raw again',
+    find: '            const value = encodeURIComponent(String(data[n]));', replace: '            const value = String(data[n]);',
+    tests: [T.hc] },
+  // (No mutant for the function replacer: once encoded, a value holds no '$',
+  // so a string replacer is behaviourally equivalent. It stays as defence in depth.)
+  { id: 'E23', file: API, desc: 'dot-segment path variables accepted',
+    find: '            if (value === "." || value === "..") {', replace: '            if (false) {',
+    tests: [T.hc] },
+  { id: 'E24', file: UP, desc: 'create reply without a uid is PUT to /undefined/',
+    find: '    if (typeof uid !== "string" || uid === "") {', replace: '    if (false) {',
+    tests: [T.fz, T.up] },
 ]
 
 const pending = new Map()
