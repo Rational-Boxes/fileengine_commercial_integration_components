@@ -123,10 +123,9 @@ test("a 401 with no reauthorize is reported to the error handler, not retried", 
   assert.equal(fetched, 1);
 });
 
-expectedFailure("path variables are URL-encoded, so a value cannot change the path",
-  "API_REST#apply_path_values substitutes path_vars RAW: {id: '../admin'} turns /docs/{id} into /admin after URL normalisation, and '?'/'#' inject a query; '$&' is also expanded by String.replace",
-  async () => {
-    for (const [id, want] of [["../admin", "/docs/..%2Fadmin"], ["a?b=1", "/docs/a%3Fb%3D1"], ["$&", "/docs/%24%26"]]) {
+// Formerly a pinned bug: path_vars were substituted RAW ('../admin', '?', '$&').
+test("path variables are URL-encoded, so a value cannot change the path", async () => {
+    for (const [id, want] of [["../admin", "/docs/..%2Fadmin"], ["a?b=1", "/docs/a%3Fb%3D1"], ["$&", "/docs/%24%26"], ["a/b", "/docs/a%2Fb"], ["x#y", "/docs/x%23y"], ["{id}", "/docs/%7Bid%7D"], ["%2e%2e", "/docs/%252e%252e"], ["...", "/docs/..."]]) {
       const seen = [];
       globalThis.fetch = async (req) => { seen.push(new URL(req.url).pathname + new URL(req.url).search); return json({}); };
       const api = new API_REST("http://x", () => {});
@@ -134,4 +133,38 @@ expectedFailure("path variables are URL-encoded, so a value cannot change the pa
       api.call("/docs/{id}", HTTP_GET, undefined, {}, { id });
       assert.equal(seen[0], want, id);
     }
-  });
+    // A whole "." / ".." segment survives encoding, so it is refused outright.
+    for (const id of [".", ".."]) {
+      let sent = 0;
+      globalThis.fetch = async () => { sent++; return json({}); };
+      const api = new API_REST("http://x", () => {});
+      api.define_endpoint("/docs/{id}", () => {}, HTTP_GET);
+      assert.throws(() => api.call("/docs/{id}", HTTP_GET, undefined, {}, { id }), /dot segment/, id);
+      assert.equal(sent, 0, id);
+    }
+});
+
+test("fuzz: a path variable never changes the path, query or fragment", async () => {
+  const r = rng("path_vars");
+  const parts = ["../", "..", "/", "?", "#", "&", "=", "$&", "$1", "$`", "{id}", "%2e", "%", " ", "a", "Z", "9", "é", "\\", ";"];
+  for (let i = 0; i < ITERATIONS; i++) {
+    let id = "";
+    const n = Math.floor(r.random() * 6) + 1;
+    for (let k = 0; k < n; k++) id += r.pick(parts);
+    const seen = [];
+    globalThis.fetch = async (req) => { seen.push(new URL(req.url)); return json({}); };
+    const api = new API_REST("http://x", () => {});
+    api.define_endpoint("/docs/{id}/tail", () => {}, HTTP_GET);
+    const ctx = where(i, "path_vars", id);
+    if (id === "." || id === "..") {          // a whole dot segment is refused, nothing is sent
+      assert.throws(() => api.call("/docs/{id}/tail", HTTP_GET, undefined, {}, { id }), /dot segment/, ctx);
+      assert.equal(seen.length, 0, ctx);
+      continue;
+    }
+    api.call("/docs/{id}/tail", HTTP_GET, undefined, {}, { id });
+    assert.equal(seen.length, 1, ctx);
+    assert.equal(seen[0].pathname, "/docs/" + encodeURIComponent(id) + "/tail", ctx);
+    assert.equal(seen[0].search, "", ctx);
+    assert.equal(seen[0].hash, "", ctx);
+  }
+});

@@ -67,6 +67,12 @@ export class UploaderModel {
     }
     const created = await createRes.json();
     const uid = created && created.uid;
+    if (typeof uid !== "string" || uid === "") {
+      // Never PUT the content to /v1/files/undefined/content.
+      const err = { phase: "error", step: "create", status: createRes.status, name };
+      this.#emit(err);
+      throw new Error("create failed: the reply carries no uid");
+    }
 
     this.#emit({ phase: "uploading", name, uid });
     const putRes = await this.#fetch(`${base}/v1/files/${encodeURIComponent(uid)}/content`, {

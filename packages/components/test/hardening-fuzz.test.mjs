@@ -187,15 +187,15 @@ test("fuzz: fetchContent always encodes the uid into one path segment", async ()
   }
 })
 
-expectedFailure("an upload whose create reply carries no uid fails instead of PUTting to /v1/files/undefined",
-  "UploaderModel.upload does not check created.uid, so a 201 with {} sends the content to /v1/files/undefined/content",
-  async () => {
+// Formerly a pinned bug: a 201 with {} sent the content to /v1/files/undefined/content.
+test("an upload whose create reply carries no uid fails instead of PUTting to /v1/files/undefined", async () => {
     const urls = []
     const fetchImpl = async (url) => { urls.push(url); return { ok: true, status: 201, json: async () => ({}) } }
     const m = new UploaderModel({ base: "https://f.example", getToken: () => "t" }, { fetchImpl })
     await assert.rejects(m.upload("dir-1", "a.txt", "x"))
     assert.ok(!urls.some((u) => u.includes("/undefined/")), urls.join(" "))
-  })
+    assert.equal(urls.length, 1, "only the create request is sent")
+})
 
 test("loopback http means exactly localhost / 127.0.0.1, not a name containing it", () => {
   const id = "3f2a1b9c-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
