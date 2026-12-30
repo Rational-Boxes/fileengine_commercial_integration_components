@@ -52,13 +52,22 @@ test("a distinct call is not deduped", async () => {
 
 test("a 401 triggers the reauthorize callback (token-refresh path)", async () => {
   globalThis.fetch = async () => jsonResponse({ error: "unauthorized" }, 401);
-  const api = new API_REST("http://x", () => {}); // swallow error handler
+  const errors = [];
+  const api = new API_REST("http://x", (e) => errors.push(e));
   let reauthCount = 0;
   let resolveDone; const done = new Promise((r) => (resolveDone = r));
   api.set_reauthorize(async () => { reauthCount++; resolveDone(); });
-  api.define_endpoint("/p", () => {}, HTTP_GET);
+  let reached = 0;
+  api.define_endpoint("/p", () => { reached++; }, HTTP_GET);
 
   api.call("/p", HTTP_GET);
   await done;
+  // Asserting the count at the instant the first reauth resolves was
+  // tautological (it resolves ON the first call). Let the event loop run, then
+  // check it was called once, the 401 was held for replay rather than reported,
+  // and the endpoint callback never saw the failed response.
+  await new Promise((r) => setTimeout(r, 20));
   assert.equal(reauthCount, 1);
+  assert.equal(errors.length, 0);
+  assert.equal(reached, 0);
 });

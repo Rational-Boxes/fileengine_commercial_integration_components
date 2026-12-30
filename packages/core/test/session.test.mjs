@@ -78,6 +78,7 @@ test("login ignores a mismatched state nonce", async () => {
   });
   await Promise.resolve();
   assert.equal(settled, false);
+  assert.equal(sm.getToken(), null);   // the token itself must not be taken
 });
 
 test("login rejects when the popup is blocked", async () => {
